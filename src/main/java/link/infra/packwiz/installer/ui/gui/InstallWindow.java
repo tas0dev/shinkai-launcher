@@ -24,6 +24,7 @@ import java.util.function.Consumer;
 public final class InstallWindow extends JFrame {
 	private final JButton launch = new JButton("起動", PixelStyle.icon("play"));
 	private final LaunchCountdown countdown = new LaunchCountdown(launch, Clock.systemUTC());
+	private String launchNotice;
 	private final CardLayout launchCards = new CardLayout();
 	private final JPanel launchArea = new JPanel(launchCards);
 	private final JLabel stage = new JLabel();
@@ -87,7 +88,7 @@ public final class InstallWindow extends JFrame {
 		PixelStyle.styleButton(launch, true, false);
 		launch.setFont(PixelStyle.font(launch.getFont(), 23f));
 		launch.setIconTextGap(10);
-		launch.addActionListener(e -> handler.requestLaunch());
+		countdown.bindButton(handler::requestLaunch, this::showLaunchNotice);
 		launchArea.setOpaque(false);
 		JPanel launchCard = new JPanel(new FlowLayout(FlowLayout.LEADING, 0, 0));
 		launchCard.setOpaque(false);
@@ -191,9 +192,26 @@ public final class InstallWindow extends JFrame {
 		cancel.setVisible(true);
 	}
 
-	public void setLaunchTime(Instant deadline) { countdown.setDeadline(deadline); }
+	public void setLaunchTime(Instant deadline, String message) {
+		launchNotice = message == null || message.trim().isEmpty() ? "開始時刻になると起動できます。" : message;
+		countdown.setDeadline(deadline);
+	}
 
-	public boolean canLaunch() { return countdown.refresh(); }
+	private void showLaunchNotice() {
+		JTextArea message = new JTextArea(launchNotice);
+		message.setEditable(false);
+		message.setLineWrap(true);
+		message.setWrapStyleWord(true);
+		Font font = PixelStyle.font(message.getFont(), 24f);
+		message.setFont(font.canDisplayUpTo(launchNotice) < 0 ? font : message.getFont().deriveFont(24f));
+		message.setBorder(new EmptyBorder(14, 16, 14, 16));
+		message.setCaretPosition(0);
+		message.getAccessibleContext().setAccessibleName("お知らせの本文");
+		JScrollPane body = new JScrollPane(message,
+				ScrollPaneConstants.VERTICAL_SCROLLBAR_AS_NEEDED, ScrollPaneConstants.HORIZONTAL_SCROLLBAR_NEVER);
+		body.setPreferredSize(new Dimension(Math.min(560, Math.max(260, getWidth() - 90)), 200));
+		JOptionPane.showMessageDialog(this, body, "お知らせ", JOptionPane.PLAIN_MESSAGE);
+	}
 
 	@Override public void dispose() {
 		countdown.stop();

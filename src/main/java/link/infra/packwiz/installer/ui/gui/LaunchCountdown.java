@@ -33,15 +33,26 @@ final class LaunchCountdown {
 
 	JLabel label() { return label; }
 
+	void bindButton(Runnable launch, Runnable showNotice) {
+		button.addActionListener(event -> {
+			if (refresh()) launch.run();
+			else showNotice.run();
+		});
+	}
+
 	void setDeadline(Instant deadline) {
 		this.deadline = deadline;
 		if (!refresh()) timer.start();
 	}
 
-	boolean refresh() {
+	private boolean refresh() {
 		long seconds = deadline == null ? 0 : secondsRemaining(clock.instant(), deadline);
 		boolean waiting = seconds > 0;
-		button.setEnabled(!waiting);
+		if (waiting != Boolean.TRUE.equals(button.getClientProperty(PixelStyle.LAUNCH_WAITING))) {
+			button.putClientProperty(PixelStyle.LAUNCH_WAITING, waiting);
+			button.getAccessibleContext().setAccessibleDescription(waiting ? "待機中のお知らせを表示します" : null);
+			button.repaint();
+		}
 		if (waiting) label.setText(format(seconds));
 		label.setVisible(waiting);
 		if (!waiting) {

@@ -27,6 +27,7 @@ final class PixelStyle {
 	private static final Font DISPLAY = load();
 	static final Color CREAM = new Color(0xF1E9CB);
 	static final Color INK = new Color(0x20251A);
+	static final String LAUNCH_WAITING = "shinkai.launchWaiting";
 	private static final Color DISABLED_FACE = new Color(0x505050);
 	private static final Color DISABLED_LIGHT = new Color(0x777777);
 	private static final Color DISABLED_SHADE = new Color(0x323232);
@@ -60,7 +61,7 @@ final class PixelStyle {
 				try {
 					int width = component.getWidth();
 					int height = component.getHeight();
-					boolean greyed = primary && !button.isEnabled();
+					boolean greyed = primary && greyed(button);
 					boolean pressed = button.getModel().isArmed() && button.getModel().isPressed();
 					g.translate(0, pressed ? 2 : 0);
 					g.setColor(greyed ? DISABLED_SHADE : edge);
@@ -84,7 +85,7 @@ final class PixelStyle {
 				}
 			}
 			@Override protected void paintText(Graphics g, AbstractButton component, Rectangle textRect, String text) {
-				if (!primary || component.isEnabled()) {
+				if (!primary || !greyed(component)) {
 					super.paintText(g, component, textRect, text);
 					return;
 				}
@@ -101,6 +102,10 @@ final class PixelStyle {
 		button.setForeground(primary ? INK : CREAM);
 		button.setBorder(BorderFactory.createEmptyBorder(8, 12, 8, 12));
 		button.setCursor(java.awt.Cursor.getPredefinedCursor(java.awt.Cursor.HAND_CURSOR));
+	}
+
+	private static boolean greyed(AbstractButton button) {
+		return !button.isEnabled() || Boolean.TRUE.equals(button.getClientProperty(LAUNCH_WAITING));
 	}
 
 	static Icon icon(String name) {

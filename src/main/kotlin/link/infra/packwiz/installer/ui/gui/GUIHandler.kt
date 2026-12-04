@@ -1,5 +1,6 @@
 package link.infra.packwiz.installer.ui.gui
 
+import link.infra.packwiz.installer.LaunchTime
 import link.infra.packwiz.installer.ui.DownloadDirectories
 import link.infra.packwiz.installer.ui.IUserInterface
 import link.infra.packwiz.installer.ui.IUserInterface.ExceptionListResult
@@ -12,7 +13,6 @@ import link.infra.packwiz.installer.util.Log
 import java.awt.EventQueue
 import java.io.IOException
 import java.nio.file.Path
-import java.time.Instant
 import java.util.concurrent.CompletableFuture
 import javax.swing.JDialog
 import javax.swing.JOptionPane
@@ -72,7 +72,7 @@ class GUIHandler : IUserInterface {
 	fun awaitLaunch(): Boolean = launchDecision.get()
 
 	fun requestLaunch() {
-		if (launchDecision.isDone || !frmPackwizlauncher.canLaunch()) return
+		if (launchDecision.isDone) return
 		frmPackwizlauncher.startInstalling()
 		launchDecision.complete(true)
 	}
@@ -90,8 +90,8 @@ class GUIHandler : IUserInterface {
 		refreshBranding()
 	}
 
-	fun setLaunchTime(deadline: Instant?) = EventQueue.invokeAndWait {
-		frmPackwizlauncher.setLaunchTime(deadline)
+	internal fun setLaunchTime(time: LaunchTime?) = EventQueue.invokeAndWait {
+		frmPackwizlauncher.setLaunchTime(time?.deadline, time?.message)
 	}
 
 	override fun setPackName(packName: String) = EventQueue.invokeLater {
