@@ -15,7 +15,7 @@ private const val LAST_SUPPORTED_SECOND = 253402300799L // 9999-12-31T23:59:59Z
 
 internal data class LaunchTime(val deadline: Instant, val message: String)
 
-internal fun loadShinkaiLaunchTime(): LaunchTime? {
+internal fun loadShinkaiLaunchNotice(): LaunchTime? {
 	val client = OkHttpClient.Builder()
 		.callTimeout(4, TimeUnit.SECONDS)
 		.followRedirects(false)

@@ -209,8 +209,15 @@ tasks.register<JavaExec>("checkShinkaiKeyBindings") {
 	}
 }
 
+val verifyShinkaiLauncherStartup by tasks.registering(JavaExec::class) {
+	dependsOn(distJar)
+	classpath = bootstrapTools.runtimeClasspath
+	mainClass.set("shinkai.bootstrap.VerifyLauncherStartup")
+	doFirst { args(distJar.get().archiveFile.get().asFile.absolutePath) }
+}
+
 tasks.register<JavaExec>("signShinkaiLauncher") {
-	dependsOn(shinkaiBootstrap, distJar)
+	dependsOn(shinkaiBootstrap, verifyShinkaiLauncherStartup)
 	classpath = bootstrapTools.runtimeClasspath
 	mainClass.set("shinkai.bootstrap.SignRelease")
 	doFirst {

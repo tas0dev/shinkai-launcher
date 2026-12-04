@@ -18,6 +18,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Set;
 import java.util.concurrent.TimeUnit;
+import java.util.function.Consumer;
 import java.util.regex.Pattern;
 import javax.net.ssl.HttpsURLConnection;
 
@@ -34,6 +35,7 @@ public final class Bootstrap {
 	private Bootstrap() {}
 
 	public static void main(String[] args) {
+		boolean graphical = BootstrapDisplay.canShow(args);
 		try {
 			Path instance = Path.of(Bootstrap.class.getProtectionDomain().getCodeSource().getLocation().toURI())
 					.toRealPath().getParent();
@@ -46,12 +48,16 @@ public final class Bootstrap {
 					StandardOpenOption.WRITE, LinkOption.NOFOLLOW_LINKS);
 				 var lock = channel.tryLock()) {
 				if (lock == null) throw new IOException("Shinkai Launcher is already running for this instance");
-				Path launcher = selectLauncher(instance, cache, Release.trustedKey(), Bootstrap::download);
+				Path launcher;
+				try (var display = new BootstrapDisplay(graphical)) {
+					launcher = selectLauncher(instance, cache, Release.trustedKey(), Bootstrap::download, display::installing);
+				}
 				status = launch(instance, launcher, args);
 			}
 			System.exit(status);
-		} catch (Exception failure) {
-			System.err.println("Shinkai Bootstrap: " + failure.getMessage());
+		} catch (Exception | LinkageError failure) {
+			failure.printStackTrace(System.err);
+			if (graphical) BootstrapDisplay.showFailure(failure);
 			System.exit(1);
 		}
 	}
@@ -62,6 +68,11 @@ public final class Bootstrap {
 	}
 
 	static Path selectLauncher(Path instance, Path cache, PublicKey key, Download remote)
+			throws IOException, GeneralSecurityException {
+		return selectLauncher(instance, cache, key, remote, updating -> {});
+	}
+
+	static Path selectLauncher(Path instance, Path cache, PublicKey key, Download remote, Consumer<Boolean> installing)
 			throws IOException, GeneralSecurityException {
 		Path active = cache.resolve(ACTIVE);
 		boolean installed = !Files.notExists(active, LinkOption.NOFOLLOW_LINKS);
@@ -79,6 +90,7 @@ public final class Bootstrap {
 				throw new IOException("Launcher release number was reused with different contents");
 			}
 			if (oldJarValid && latest.equals(current)) return oldJar;
+			installing.accept(current != null);
 			return install(cache, active, latest, bytes, remote);
 		} catch (IOException | GeneralSecurityException failure) {
 			if (!oldJarValid) throw new IOException("No verified launcher is available: " + failure.getMessage(), failure);

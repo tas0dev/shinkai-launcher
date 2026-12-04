@@ -46,9 +46,10 @@ class UpdateManager internal constructor(
 	private var cancelled = false
 	private var cancelledStartGame = false
 	private var errorsOccurred = false
-	private val launcherConfig = (opts.packFolder / LAUNCHER_CONFIG_NAME).nioPath
 	private val clientOptions = if (opts.side.hasSide(Side.CLIENT)) (opts.packFolder / "options.txt").nioPath else null
 	private val localOptionsTemplate = (opts.packFolder / CLIENT_OPTIONS_TEMPLATE).nioPath
+	private val launcherFiles = setOf(LAUNCHER_CONFIG_NAME, CLIENT_OPTIONS_TEMPLATE, "bootstrap.jar", "shinkai-bootstrap.jar")
+		.map { (opts.packFolder / it).nioPath }.toSet()
 
 	init {
 		start()
@@ -90,7 +91,7 @@ class UpdateManager internal constructor(
 		}
 		// Old manifests can still list files now owned by the client.
 		manifest.cachedFiles.entries.removeAll { (path, file) ->
-			isLocalConfiguration(path) || isLocalConfiguration(file.cachedLocation)
+			isLocallyManaged(path) || isLocallyManaged(file.cachedLocation)
 		}
 
 		if (ui.cancelButtonPressed) {
@@ -253,7 +254,7 @@ class UpdateManager internal constructor(
 			ui.showErrorAndExit("Failed to parse index file", e)
 		}
 		val indexFile = publishedIndex.copy(files = publishedIndex.files.filter {
-			!isLocalConfiguration(it.file.rebase(opts.packFolder)) && !isLocalConfiguration(it.alias?.rebase(opts.packFolder))
+			!isLocallyManaged(it.file.rebase(opts.packFolder)) && !isLocallyManaged(it.alias?.rebase(opts.packFolder))
 		})
 
 		if (ui.cancelButtonPressed) {
@@ -316,7 +317,7 @@ class UpdateManager internal constructor(
 		tasks.parallelStream().forEach { f -> f.downloadMetadata(clientHolder) }
 		// A metafile's destination may be known only after its metadata has been read.
 		tasks.removeAll {
-			!it.failed() && it.metadata.linkedFile != null && isLocalConfiguration(it.metadata.destURI.rebase(opts.packFolder))
+			!it.failed() && it.metadata.linkedFile != null && isLocallyManaged(it.metadata.destURI.rebase(opts.packFolder))
 		}
 
 		val failedTaskDetails = tasks.asSequence().map(DownloadTask::exceptionDetails).filterNotNull().toList()
@@ -432,8 +433,8 @@ class UpdateManager internal constructor(
 		}
 	}
 
-	private fun isLocalConfiguration(path: PackwizFilePath?): Boolean = path?.nioPath?.let {
-		it == launcherConfig || it == clientOptions || it == localOptionsTemplate
+	private fun isLocallyManaged(path: PackwizFilePath?): Boolean = path?.nioPath?.let {
+		it == clientOptions || it in launcherFiles
 	} ?: false
 
 	private fun needsClientOptions(): Boolean = clientOptions?.let { Files.notExists(it, LinkOption.NOFOLLOW_LINKS) } ?: false

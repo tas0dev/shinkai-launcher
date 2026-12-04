@@ -114,7 +114,7 @@ class Main(args: Array<String>) {
 		}
 		if (ui is GUIHandler) {
 			ui.setHomeBranding(loadLauncherBranding(packFolder.nioPath))
-			if (signedPack != null && side.hasSide(Side.CLIENT)) ui.setLaunchTime(loadShinkaiLaunchTime())
+			if (signedPack != null && side.hasSide(Side.CLIENT)) ui.setLaunchTime(loadShinkaiLaunchNotice())
 		}
 		ui.show()
 		if (ui is GUIHandler) {

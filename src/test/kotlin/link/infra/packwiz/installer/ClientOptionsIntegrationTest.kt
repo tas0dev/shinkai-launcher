@@ -124,6 +124,19 @@ class ClientOptionsIntegrationTest {
 		assertEquals("Release two", fixture.rules.readText())
 	}
 
+	@Test fun preservesTheInstalledBootstrapAcrossPackUpdates() {
+		val fixture = Fixture()
+		val bootstrap = fixture.options.resolveSibling("bootstrap.jar")
+		bootstrap.writeText("Current local bootstrap")
+		fixture.publish(null, "Release one", bootstrap = "Old pack bootstrap")
+		fixture.update()
+		assertEquals("Current local bootstrap", bootstrap.readText())
+		fixture.publish(null, "Release two")
+		fixture.update()
+		assertEquals("Current local bootstrap", bootstrap.readText())
+		assertEquals("Release two", fixture.rules.readText())
+	}
+
 	private inner class Fixture {
 		val pack = temp.newFolder("pack")
 		private val instance = temp.newFolder("instance")
@@ -137,7 +150,7 @@ class ClientOptionsIntegrationTest {
 				throw AssertionError("Unexpected installer error", exceptions.first().exception)
 		}
 
-		fun publish(template: String?, rules: String, alias: Boolean = false, templateOverride: String? = null) {
+		fun publish(template: String?, rules: String, alias: Boolean = false, templateOverride: String? = null, bootstrap: String? = null) {
 			val index = buildString {
 				appendLine("hash-format = \"sha256\"")
 				fun addFile(name: String, contents: String) {
@@ -149,6 +162,7 @@ class ClientOptionsIntegrationTest {
 					appendLine("hash = \"${contents.encodeUtf8().sha256().hex()}\"")
 				}
 				addFile("rules.txt", rules)
+				if (bootstrap != null) addFile("bootstrap.jar", bootstrap)
 				if (templateOverride != null) addFile(CLIENT_OPTIONS_TEMPLATE, templateOverride)
 				if (template != null) {
 					addFile(if (alias) "client-defaults.txt" else "options.txt", template)

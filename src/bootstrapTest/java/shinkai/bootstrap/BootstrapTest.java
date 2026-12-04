@@ -7,8 +7,10 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.security.KeyPairGenerator;
 import java.security.Signature;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Comparator;
+import java.util.List;
 import java.util.jar.Attributes;
 import java.util.jar.JarEntry;
 import java.util.jar.JarOutputStream;
@@ -45,8 +47,21 @@ public final class BootstrapTest {
 			tampered[20] ^= 1;
 			check(Bootstrap.selectLauncher(root, cache, publicKey, remote(secondMetadata, 2, tampered)).equals(starter), "A bad digest replaced the starter");
 
-			Path installed = Bootstrap.selectLauncher(root, cache, publicKey, remote(secondMetadata, 2, upgradeJar));
+			var progress = new ArrayList<Boolean>();
+			var release = remote(secondMetadata, 2, upgradeJar);
+			Bootstrap.Download tracked = path -> {
+				if (path.endsWith(".jar")) check(progress.equals(List.of(true)), "Update progress wasn't shown before downloading");
+				return release.open(path);
+			};
+			Path installed = Bootstrap.selectLauncher(root, cache, publicKey, tracked, progress::add);
 			check(installed.equals(cache.resolve(second.sha256() + ".jar")), "Signed update was not selected");
+			progress.clear();
+			check(Bootstrap.selectLauncher(root, cache, publicKey, tracked, progress::add).equals(installed), "Current launcher changed");
+			check(progress.isEmpty(), "An update was announced for a current launcher");
+			Path firstInstall = Files.createDirectory(root.resolve("fresh"));
+			Path freshCache = Files.createDirectory(firstInstall.resolve(".shinkai-update"));
+			Bootstrap.selectLauncher(firstInstall, freshCache, publicKey, release, progress::add);
+			check(progress.equals(List.of(false)), "Initial download was not distinguished from an update");
 			check(Bootstrap.selectLauncher(root, cache, publicKey, offline).equals(installed), "Cached launcher didn't start offline");
 			check(Bootstrap.selectLauncher(root, cache, publicKey, remote(firstMetadata, 1, new byte[0])).equals(installed), "Downgrade was accepted");
 			byte[] reusedSequence = signed(SignRelease.describe(2, starter), key.getPrivate());
