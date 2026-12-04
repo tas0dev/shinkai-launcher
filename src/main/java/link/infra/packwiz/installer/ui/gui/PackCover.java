@@ -36,6 +36,7 @@ final class PackCover extends JPanel {
 	private Font titleFamily = PixelStyle.font(new Font(Font.SANS_SERIF, Font.PLAIN, 1), 1f);
 	private int layoutWidth = -1;
 	private int layoutHeight;
+	private int layoutLaunchHeight;
 
 	PackCover(LauncherBranding branding, JComponent launchArea, JComponent titleBar, JComponent cornerActions) {
 		super(null);
@@ -114,16 +115,18 @@ final class PackCover extends JPanel {
 	public void doLayout() {
 		int width = getWidth();
 		int height = getHeight();
-		if (layoutWidth == width && layoutHeight == height) return;
+		int launchHeight = Math.max(63, launchArea.getPreferredSize().height);
+		if (layoutWidth == width && layoutHeight == height && layoutLaunchHeight == launchHeight) return;
 		layoutWidth = width;
 		layoutHeight = height;
+		layoutLaunchHeight = launchHeight;
 		int titleBarHeight = titleBar.getPreferredSize().height;
 		titleBar.setBounds(0, 0, width, titleBarHeight);
 		cornerActions.setBounds(0, height - 60, width - 17, 44);
 		int inset = Math.max(24, (int) (width * .07));
 		int contentWidth = Math.max(1, width - 2 * inset);
 		int bottom = height - Math.max(64, Math.min(105, (int) (width * .09)));
-		launchArea.setBounds(inset, bottom - 63, Math.min(contentWidth, 390), 63);
+		launchArea.setBounds(inset, bottom - 63, Math.min(contentWidth, 390), launchHeight);
 		bottom -= 90;
 		if (subtitle.isVisible()) {
 			int subtitleWidth = Math.min(contentWidth, 620);

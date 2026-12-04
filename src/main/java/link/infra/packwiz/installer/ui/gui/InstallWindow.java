@@ -11,6 +11,8 @@ import java.awt.event.MouseEvent;
 import java.awt.event.WindowAdapter;
 import java.awt.event.WindowEvent;
 import java.nio.file.Path;
+import java.time.Clock;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.Callable;
@@ -21,6 +23,7 @@ import java.util.function.Consumer;
 /** The pack home screen and packwiz progress. */
 public final class InstallWindow extends JFrame {
 	private final JButton launch = new JButton("起動", PixelStyle.icon("play"));
+	private final LaunchCountdown countdown = new LaunchCountdown(launch, Clock.systemUTC());
 	private final CardLayout launchCards = new CardLayout();
 	private final JPanel launchArea = new JPanel(launchCards);
 	private final JLabel stage = new JLabel();
@@ -89,7 +92,11 @@ public final class InstallWindow extends JFrame {
 		JPanel launchCard = new JPanel(new FlowLayout(FlowLayout.LEADING, 0, 0));
 		launchCard.setOpaque(false);
 		launch.setPreferredSize(new Dimension(175, 54));
-		launchCard.add(launch);
+		JPanel launchColumn = new JPanel(new BorderLayout(0, 6));
+		launchColumn.setOpaque(false);
+		launchColumn.add(launch, BorderLayout.NORTH);
+		launchColumn.add(countdown.label(), BorderLayout.SOUTH);
+		launchCard.add(launchColumn);
 		launchArea.add(launchCard, "launch");
 		launchArea.add(createProgressCard(), "progress");
 		getRootPane().setDefaultButton(launch);
@@ -175,12 +182,22 @@ public final class InstallWindow extends JFrame {
 	}
 
 	public void startInstalling() {
+		countdown.stop();
 		launchCards.show(launchArea, "progress");
 		getRootPane().setDefaultButton(null);
 		options.setEnabled(false);
 		stage.setText("パックを確認中");
 		progress.setIndeterminate(true);
 		cancel.setVisible(true);
+	}
+
+	public void setLaunchTime(Instant deadline) { countdown.setDeadline(deadline); }
+
+	public boolean canLaunch() { return countdown.refresh(); }
+
+	@Override public void dispose() {
+		countdown.stop();
+		super.dispose();
 	}
 
 	public void setBranding(LauncherBranding value) {

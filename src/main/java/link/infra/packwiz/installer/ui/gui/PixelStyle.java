@@ -7,16 +7,19 @@ import java.awt.FontFormatException;
 import java.awt.Graphics;
 import java.awt.Graphics2D;
 import java.awt.RenderingHints;
+import java.awt.Rectangle;
 import java.awt.image.BufferedImage;
 import java.io.IOException;
 import java.io.InputStream;
 import javax.imageio.ImageIO;
 import javax.swing.BorderFactory;
+import javax.swing.AbstractButton;
 import javax.swing.Icon;
 import javax.swing.JButton;
 import javax.swing.JComponent;
 import javax.swing.JProgressBar;
 import javax.swing.plaf.basic.BasicButtonUI;
+import javax.swing.plaf.basic.BasicGraphicsUtils;
 import javax.swing.plaf.basic.BasicProgressBarUI;
 
 /** The bevels, pixel artwork and lettering used over the pack cover. */
@@ -24,6 +27,10 @@ final class PixelStyle {
 	private static final Font DISPLAY = load();
 	static final Color CREAM = new Color(0xF1E9CB);
 	static final Color INK = new Color(0x20251A);
+	private static final Color DISABLED_FACE = new Color(0x505050);
+	private static final Color DISABLED_LIGHT = new Color(0x777777);
+	private static final Color DISABLED_SHADE = new Color(0x323232);
+	private static final Color DISABLED_TEXT = new Color(0xE7E7E7);
 
 	private PixelStyle() {}
 
@@ -53,17 +60,18 @@ final class PixelStyle {
 				try {
 					int width = component.getWidth();
 					int height = component.getHeight();
+					boolean greyed = primary && !button.isEnabled();
 					boolean pressed = button.getModel().isArmed() && button.getModel().isPressed();
 					g.translate(0, pressed ? 2 : 0);
-					g.setColor(edge);
+					g.setColor(greyed ? DISABLED_SHADE : edge);
 					g.fillRect(0, 0, width, height);
-					g.setColor(!button.isEnabled() ? new Color(0x2D382E) : button.getModel().isRollover() ? hover : face);
+					g.setColor(greyed ? DISABLED_FACE : !button.isEnabled() ? new Color(0x2D382E) : button.getModel().isRollover() ? hover : face);
 					g.fillRect(2, 2, width - 4, height - 4);
-					g.setColor(pressed ? shade : light);
+					g.setColor(greyed ? DISABLED_LIGHT : pressed ? shade : light);
 					g.fillRect(2, 2, width - 4, 2);
-					g.setColor(pressed ? shade : side);
+					g.setColor(greyed ? DISABLED_LIGHT : pressed ? shade : side);
 					g.fillRect(2, 4, 2, height - 6);
-					g.setColor(pressed ? light : shade);
+					g.setColor(greyed ? DISABLED_SHADE : pressed ? light : shade);
 					g.fillRect(2, height - 6, width - 4, 4);
 					g.fillRect(width - 4, 4, 2, height - 6);
 					super.paint(g, component);
@@ -74,6 +82,15 @@ final class PixelStyle {
 				} finally {
 					g.dispose();
 				}
+			}
+			@Override protected void paintText(Graphics g, AbstractButton component, Rectangle textRect, String text) {
+				if (!primary || component.isEnabled()) {
+					super.paintText(g, component, textRect, text);
+					return;
+				}
+				g.setColor(DISABLED_TEXT);
+				BasicGraphicsUtils.drawStringUnderlineCharAt(g, text, component.getDisplayedMnemonicIndex(),
+						textRect.x, textRect.y + g.getFontMetrics().getAscent());
 			}
 			@Override protected void paintFocus(Graphics g, javax.swing.AbstractButton b,
 					java.awt.Rectangle view, java.awt.Rectangle text, java.awt.Rectangle icon) {}
