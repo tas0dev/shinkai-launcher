@@ -28,7 +28,10 @@ import okio.buffer
 import java.io.IOException
 import java.io.InputStreamReader
 import java.nio.charset.StandardCharsets
+import java.nio.file.FileAlreadyExistsException
 import java.nio.file.Files
+import java.nio.file.LinkOption
+import java.nio.file.Path
 import java.util.concurrent.CompletionService
 import java.util.concurrent.ExecutionException
 import java.util.concurrent.ExecutorCompletionService
@@ -43,6 +46,9 @@ class UpdateManager internal constructor(
 	private var cancelled = false
 	private var cancelledStartGame = false
 	private var errorsOccurred = false
+	private val launcherConfig = (opts.packFolder / LAUNCHER_CONFIG_NAME).nioPath
+	private val clientOptions = if (opts.side.hasSide(Side.CLIENT)) (opts.packFolder / "options.txt").nioPath else null
+	private val localOptionsTemplate = (opts.packFolder / CLIENT_OPTIONS_TEMPLATE).nioPath
 
 	init {
 		start()
@@ -81,6 +87,10 @@ class UpdateManager internal constructor(
 			ui.showErrorAndExit("Invalid local manifest file, try deleting ${opts.manifestFile}", e)
 		} catch (e: JsonIOException) {
 			ui.showErrorAndExit("Failed to read local manifest file, try deleting ${opts.manifestFile}", e)
+		}
+		// Old manifests can still list files now owned by the client.
+		manifest.cachedFiles.entries.removeAll { (path, file) ->
+			isLocalConfiguration(path) || isLocalConfiguration(file.cachedLocation)
 		}
 
 		if (ui.cancelButtonPressed) {
@@ -158,7 +168,7 @@ class UpdateManager internal constructor(
 				}
 			}
 
-			if (manifest.packFileHash?.let { it == packFileSource.hash } == true && invalidatedUris.isEmpty()) {
+			if (manifest.packFileHash == packFileSource.hash && invalidatedUris.isEmpty() && !needsClientOptions()) {
 				// todo: --force?
 				ui.submitProgress(InstallProgress("Modpack is already up to date!", 1, 1, "パックは最新です"))
 				if (ui.cancelButtonPressed) {
@@ -212,7 +222,7 @@ class UpdateManager internal constructor(
 
 	private fun processIndex(indexUri: PackwizPath<*>, indexHash: Hash<*>, hashFormat: HashFormat<*>, manifest: ManifestFile, invalidatedFiles: List<PackwizFilePath>, invalidateAll: Boolean, clientHolder: ClientHolder) {
 		if (!invalidateAll) {
-			if (manifest.indexFileHash == indexHash && invalidatedFiles.isEmpty()) {
+			if (manifest.indexFileHash == indexHash && invalidatedFiles.isEmpty() && !needsClientOptions()) {
 				ui.submitProgress(InstallProgress("Modpack files are already up to date!", 1, 1, "ファイルは最新です"))
 				if (ui.cancelButtonPressed) {
 					showCancellationDialog()
@@ -242,17 +252,15 @@ class UpdateManager internal constructor(
 		} catch (e: IllegalStateException) {
 			ui.showErrorAndExit("Failed to parse index file", e)
 		}
-		// A previous release may have indexed the launcher config. Ownership is now local.
-		val localConfig = opts.packFolder / LAUNCHER_CONFIG_NAME
-		manifest.cachedFiles.entries.removeAll { (path, file) -> path == localConfig || file.cachedLocation == localConfig }
 		val indexFile = publishedIndex.copy(files = publishedIndex.files.filter {
-			it.file.rebase(opts.packFolder) != localConfig && it.alias?.rebase(opts.packFolder) != localConfig
+			!isLocalConfiguration(it.file.rebase(opts.packFolder)) && !isLocalConfiguration(it.alias?.rebase(opts.packFolder))
 		})
 
 		if (ui.cancelButtonPressed) {
 			showCancellationDialog()
 			return
 		}
+		if (needsClientOptions()) installInitialClientOptions(publishedIndex, clientHolder)
 
 		ui.submitProgress(InstallProgress("Checking local files...", "インストール済みのファイルを確認中"))
 		val it: MutableIterator<Map.Entry<PackwizFilePath, ManifestFile.File>> = manifest.cachedFiles.entries.iterator()
@@ -306,6 +314,10 @@ class UpdateManager internal constructor(
 
 		// Let's hope downloadMetadata is a pure function!!!
 		tasks.parallelStream().forEach { f -> f.downloadMetadata(clientHolder) }
+		// A metafile's destination may be known only after its metadata has been read.
+		tasks.removeAll {
+			!it.failed() && it.metadata.linkedFile != null && isLocalConfiguration(it.metadata.destURI.rebase(opts.packFolder))
+		}
 
 		val failedTaskDetails = tasks.asSequence().map(DownloadTask::exceptionDetails).filterNotNull().toList()
 		if (failedTaskDetails.isNotEmpty()) {
@@ -418,6 +430,49 @@ class UpdateManager internal constructor(
 				ExceptionListResult.IGNORE -> cancelledStartGame = true
 			}
 		}
+	}
+
+	private fun isLocalConfiguration(path: PackwizFilePath?): Boolean = path?.nioPath?.let {
+		it == launcherConfig || it == clientOptions || it == localOptionsTemplate
+	} ?: false
+
+	private fun needsClientOptions(): Boolean = clientOptions?.let { Files.notExists(it, LinkOption.NOFOLLOW_LINKS) } ?: false
+
+	private fun installInitialClientOptions(index: IndexFile, clientHolder: ClientHolder) {
+		val destination = checkNotNull(clientOptions)
+		val contents = when {
+			!Files.notExists(localOptionsTemplate, LinkOption.NOFOLLOW_LINKS) -> readLocalClientOptions(localOptionsTemplate)
+			signedPack != null -> bundledClientOptions()
+			else -> readPackClientOptions(index, clientHolder, destination)
+		}
+		val parent = destination.toAbsolutePath().parent
+		if (!Files.isDirectory(parent)) Files.createDirectories(parent)
+		val staged = Files.createTempFile(parent, ".options-", ".tmp")
+		try {
+			Files.write(staged, contents.removePrefix("\uFEFF").toByteArray(StandardCharsets.UTF_8))
+			Files.move(staged, destination)
+		} catch (_: FileAlreadyExistsException) {
+			// Minecraft may have created its options while the template was being read.
+		} finally {
+			Files.deleteIfExists(staged)
+		}
+	}
+
+	private fun readPackClientOptions(index: IndexFile, clientHolder: ClientHolder, destination: Path): String {
+		val template = index.files.firstOrNull { !it.metafile && it.destURI.rebase(opts.packFolder).nioPath == destination }
+		val defaults = template?.let { file ->
+			val source = file.hashFormat(index).source(file.getSource(clientHolder))
+			source.buffer().use { buffer ->
+				val content = readClientOptions(buffer)
+				check(source.hash == file.getHashObj(index)) { "The options.txt hash does not match index.toml" }
+				content
+			}
+		}.orEmpty()
+		val fullscreen = bundledClientOptions().lineSequence().single { it.startsWith("fullscreen:") }
+		val options = defaults.removePrefix("\uFEFF").lineSequence()
+			.filterNot { it.startsWith("fullscreen:") }
+			.joinToString("\n").trimEnd('\n', '\r')
+		return if (options.isEmpty()) "$fullscreen\n" else "$options\n$fullscreen\n"
 	}
 
 	private fun validateAndResolve(tasks: List<DownloadTask>, clientHolder: ClientHolder) {

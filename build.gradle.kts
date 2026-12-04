@@ -197,6 +197,18 @@ tasks.register<JavaExec>("testShinkaiBootstrap") {
 	mainClass.set("shinkai.bootstrap.BootstrapTest")
 }
 
+tasks.register<JavaExec>("checkShinkaiKeyBindings") {
+	group = "verification"
+	description = "Check the key bindings in a Minecraft options.txt file"
+	classpath = sourceSets.test.get().runtimeClasspath
+	mainClass.set("link.infra.packwiz.installer.KeyBindingCheck")
+	doFirst {
+		val optionsFile = providers.gradleProperty("shinkaiOptionsFile").orNull
+			?: error("Set -PshinkaiOptionsFile to the Minecraft options.txt file to check")
+		args(file(optionsFile).absolutePath)
+	}
+}
+
 tasks.register<JavaExec>("signShinkaiLauncher") {
 	dependsOn(shinkaiBootstrap, distJar)
 	classpath = bootstrapTools.runtimeClasspath
